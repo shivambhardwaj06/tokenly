@@ -106,6 +106,13 @@ class Settings(BaseSettings):
         return path if path.is_absolute() else PROJECT_ROOT / path
 
     def ensure_secret(self) -> None:
+        samesite = self.cookie_samesite.lower()
+        if samesite not in {"lax", "strict", "none"}:
+            raise RuntimeError("COOKIE_SAMESITE must be 'lax', 'strict', or 'none'.")
+        if samesite == "none" and not self.cookie_secure:
+            raise RuntimeError(
+                "COOKIE_SECURE must be true when COOKIE_SAMESITE='none' (required by browsers)."
+            )
         if self.jwt_secret_key.strip():
             return
         if self.app_env.lower() == "production":
