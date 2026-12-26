@@ -37,7 +37,24 @@ export default function Sidebar({
   variant = 'desktop',
 }) {
   const ocrOk = health?.ocr_engine?.installed;
-  const qwenOk = health?.providers?.find((p) => p.id === 'local_qwen')?.available;
+  const providers = health?.providers || [];
+  const defaultProv = providers.find((p) => p.id === health?.default_provider);
+  const activeLLM =
+    (defaultProv && defaultProv.kind !== 'heuristic' && defaultProv.available
+      ? defaultProv
+      : providers.find((p) => p.kind !== 'heuristic' && p.available)) || null;
+  const aiLabelMap = {
+    local_qwen: 'Qwen2.5-7B',
+    nvidia_nim: 'NVIDIA NIM',
+    gemini: 'Gemini API',
+    openai: 'OpenAI API',
+    huggingface: 'HF Inference',
+  };
+  const aiBadgeText = health
+    ? activeLLM
+      ? aiLabelMap[activeLLM.id] || activeLLM.id
+      : 'Rule-Based'
+    : '—';
 
   const content = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200/80 text-slate-900">
@@ -123,15 +140,15 @@ export default function Sidebar({
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-slate-600">PaddleOCR</span>
-            <span className={`font-medium ${ocrOk ? 'text-emerald-600' : 'text-amber-600'}`}>
-              {health ? (ocrOk ? 'Ready' : 'Not installed') : '—'}
+            <span className="text-slate-600">OCR Engine</span>
+            <span className={`font-medium ${ocrOk ? 'text-emerald-600' : 'text-sky-600'}`}>
+              {health ? (ocrOk ? 'PaddleOCR' : 'Browser OCR') : '—'}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-slate-600">Qwen2.5-7B</span>
-            <span className={`font-medium ${qwenOk ? 'text-emerald-600' : 'text-amber-600'}`}>
-              {health ? (qwenOk ? 'Ready' : 'Fallback') : '—'}
+            <span className="text-slate-600">AI Engine</span>
+            <span className={`font-medium ${activeLLM ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {aiBadgeText}
             </span>
           </div>
         </div>

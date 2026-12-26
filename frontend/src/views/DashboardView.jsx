@@ -53,7 +53,12 @@ export default function DashboardView({ dashboard, health, user, onNavigate, onL
     recent_sessions: [],
   };
 
-  const qwen = health?.providers?.find((p) => p.id === 'local_qwen');
+  const providers = health?.providers || [];
+  const defaultProviderObj = providers.find((p) => p.id === health?.default_provider);
+  const activeLLM =
+    (defaultProviderObj && defaultProviderObj.kind !== 'heuristic' && defaultProviderObj.available
+      ? defaultProviderObj
+      : providers.find((p) => p.kind !== 'heuristic' && p.available)) || null;
   const ocrInstalled = health?.ocr_engine?.installed;
 
   return (
@@ -71,23 +76,22 @@ export default function DashboardView({ dashboard, health, user, onNavigate, onL
         </button>
       </div>
 
-      {/* Engine notices */}
-      {health && (!ocrInstalled || !qwen?.available) && (
-        <StatusBanner tone="warning" title="Optional local ML packages not installed in this environment">
-          <div className="space-y-1">
-            {!ocrInstalled && (
-              <p>
-                <strong>PaddleOCR:</strong> Not installed yet — text-layer PDFs extract via PyMuPDF,
-                and you can paste or edit image text directly in <em>Extracted Text</em>.
-              </p>
-            )}
-            {!qwen?.available && (
-              <p>
-                <strong>Qwen2.5-7B-Instruct:</strong> Local Transformers weights are unavailable here.
-                Optimization explicitly uses the lossless local rule-based cleaner until configured.
-              </p>
-            )}
-          </div>
+      {/* Accurate Engine Readiness Banner */}
+      {health && !activeLLM && (
+        <StatusBanner tone="warning" title="No LLM provider configured — rule-based mode active">
+          Optimization currently uses the lossless local rule-based cleaner. Configure local{' '}
+          <strong>Qwen2.5-7B-Instruct</strong> or an optional cloud API provider in your server
+          environment for AI rewriting and summarization.
+        </StatusBanner>
+      )}
+      {health && activeLLM && (
+        <StatusBanner tone="info" title={`Active AI Engine: ${activeLLM.name}`}>
+          Model: <code className="font-mono">{activeLLM.model}</code>
+          {' · '}
+          OCR:{' '}
+          <strong>
+            {ocrInstalled ? 'PaddleOCR (server)' : 'Tesseract.js (in-browser) + PyMuPDF (PDFs)'}
+          </strong>
         </StatusBanner>
       )}
 

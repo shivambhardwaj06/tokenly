@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Moon, RefreshCw, Sun, UploadCloud, X } from 'lucide-react';
 import { api, setUnauthorizedHandler } from './api/client.js';
+import { runBrowserOCR } from './utils/browserOcr.js';
 import ParticleField from './components/ParticleField.jsx';
 import ReactiveHeadline from './components/ReactiveHeadline.jsx';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar.jsx';
@@ -68,8 +69,11 @@ export default function App() {
   const [selectedFileIds, setSelectedFileIds] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [ocrRunning, setOcrRunning] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(null);
   const [ocrResults, setOcrResults] = useState([]);
   const [ocrWarnings, setOcrWarnings] = useState([]);
+  // Keep in-memory File objects mapped by file_id so browser OCR (Tesseract.js) can process images privately
+  const localFilesRef = useRef(new Map());
 
   // Text & Optimization state
   const [originalText, setOriginalText] = useState('');
@@ -123,6 +127,8 @@ export default function App() {
     setDashboard(null);
     setFiles([]);
     setSelectedFileIds([]);
+    localFilesRef.current.clear();
+    setOcrProgress(null);
     setOcrResults([]);
     setOcrWarnings([]);
     setOriginalText('');
@@ -232,6 +238,13 @@ export default function App() {
       try {
         const res = await api.uploadFiles(fileList);
         const uploaded = res.files || [];
+        // Pair each uploaded metadata record with its original local File object for browser OCR
+        uploaded.forEach((info, idx) => {
+          const localFile = fileList[idx];
+          if (localFile) {
+            localFilesRef.current.set(info.file_id, localFile);
+          }
+        });
         setFiles((prev) => [...uploaded, ...prev]);
         setSelectedFileIds((prev) => [...new Set([...uploaded.map((u) => u.file_id), ...prev])]);
         showToast(`Uploaded ${uploaded.length} file(s).`);
@@ -315,6 +328,7 @@ export default function App() {
   const handleDeleteFile = async (fileId) => {
     try {
       await api.deleteFile(fileId);
+      localFilesRef.current.delete(fileId);
       setFiles((prev) => prev.filter((f) => f.file_id !== fileId));
       setSelectedFileIds((prev) => prev.filter((id) => id !== fileId));
       showToast('File removed.');
@@ -325,24 +339,81 @@ export default function App() {
 
   const handleRunOCR = async (fileIds, opts) => {
     setOcrRunning(true);
+    setOcrProgress(null);
     setOcrWarnings([]);
     try {
       const res = await api.runOCR(fileIds, opts);
-      setOcrResults(res.results || []);
-      setOcrWarnings(res.warnings || []);
+      const updatedResults = [...(res.results || [])];
+      const nextWarnings = [];
+      let usedBrowserOcr = false;
+
+      // For any image where server PaddleOCR is unavailable, fall back seamlessly to private in-browser Tesseract.js
+      for (let i = 0; i < updatedResults.length; i++) {
+        const item = updatedResults[i];
+        const isImage = /\.(png|jpe?g)$/i.test(item.filename || '');
+        const serverUnavailable = (item.engine_used || '').toLowerCase().includes('unavailable');
+
+        if (isImage && serverUnavailable && !item.extracted_text?.trim()) {
+          const localFile = localFilesRef.current.get(item.file_id);
+          if (localFile) {
+            usedBrowserOcr = true;
+            setOcrProgress({
+              label: `Running browser OCR on ${item.filename}…`,
+              percent: 5,
+            });
+            const browserRes = await runBrowserOCR(localFile, {
+              onProgress: (percent, phase) => {
+                setOcrProgress({
+                  label: `${phase} — ${item.filename}`,
+                  percent,
+                });
+              },
+            });
+            updatedResults[i] = {
+              ...item,
+              ...browserRes,
+            };
+            if (browserRes.warnings?.length) {
+              nextWarnings.push(...browserRes.warnings);
+            }
+          } else {
+            nextWarnings.push(
+              `Please re-select "${item.filename}" to run in-browser OCR (local file handle clears on page refresh).`
+            );
+          }
+        } else if (item.warnings?.length) {
+          nextWarnings.push(...item.warnings);
+        }
+      }
+
+      const combinedParts = [];
+      for (const r of updatedResults) {
+        if (r.extracted_text && r.extracted_text.trim()) {
+          const header = updatedResults.length > 1 ? `=== ${r.filename} ===\n` : '';
+          combinedParts.push(`${header}${r.extracted_text.trim()}`);
+        }
+      }
+      const combinedText = combinedParts.join('\n\n');
+
+      setOcrResults(updatedResults);
+      setOcrWarnings(nextWarnings);
 
       const latestFiles = await api.listFiles();
       setFiles(latestFiles);
 
-      if (res.combined_text && res.combined_text.trim()) {
-        setOriginalText(res.combined_text);
-        setEditedText(res.combined_text);
+      if (combinedText.trim()) {
+        setOriginalText(combinedText);
+        setEditedText(combinedText);
         setActiveView('extracted');
-        showToast('Text extraction complete. Review and edit before optimizing.');
+        showToast(
+          usedBrowserOcr
+            ? 'Text extracted privately in your browser (Tesseract.js). Review before optimizing.'
+            : 'Text extraction complete. Review and edit before optimizing.'
+        );
       } else {
         setActiveView('extracted');
         showToast(
-          'No text was extracted automatically. Check warnings or paste text manually.',
+          'No text was extracted automatically. Check notes or paste text manually.',
           'error'
         );
       }
@@ -350,6 +421,7 @@ export default function App() {
       showToast(err.message, 'error');
     } finally {
       setOcrRunning(false);
+      setOcrProgress(null);
     }
   };
 
@@ -781,6 +853,7 @@ export default function App() {
                       onRunOCR={handleRunOCR}
                       uploading={uploading}
                       ocrRunning={ocrRunning}
+                      ocrProgress={ocrProgress}
                       ocrResults={ocrResults}
                       health={health}
                     />

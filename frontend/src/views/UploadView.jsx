@@ -30,6 +30,7 @@ export default function UploadView({
   onRunOCR,
   uploading,
   ocrRunning,
+  ocrProgress,
   ocrResults,
   health,
 }) {
@@ -70,11 +71,31 @@ export default function UploadView({
       </div>
 
       {health && !health.ocr_engine?.installed && (
-        <StatusBanner tone="warning" title="PaddleOCR is not installed in this Python environment">
-          PDFs with embedded text layers will still extract cleanly via PyMuPDF. For image OCR
-          (PNG/JPG/JPEG and scanned PDFs), install optional dependencies from{' '}
+        <StatusBanner tone="info" title="Browser OCR enabled (Tesseract.js) + PDF extraction (PyMuPDF)">
+          PNG, JPG, and JPEG images are extracted automatically right inside your browser using{' '}
+          <strong>Tesseract.js</strong> — private, fast, and zero server RAM needed. PDFs with
+          selectable text extract directly via PyMuPDF. Self-hosted GPU servers also support{' '}
+          <code className="font-mono">PaddleOCR</code> via{' '}
           <code className="font-mono">backend/requirements-ml.txt</code>.
         </StatusBanner>
+      )}
+
+      {ocrRunning && ocrProgress && (
+        <div className="card p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-medium text-slate-700">
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0044D4]" />
+              {ocrProgress.label}
+            </span>
+            <span className="font-mono text-[#0044D4]">{ocrProgress.percent}%</span>
+          </div>
+          <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-[#0044D4] transition-all duration-200"
+              style={{ width: `${Math.max(4, ocrProgress.percent)}%` }}
+            />
+          </div>
+        </div>
       )}
 
       {/* Drag & drop zone */}
