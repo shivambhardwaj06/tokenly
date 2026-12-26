@@ -1,4 +1,9 @@
-"""Optional NVIDIA NIM provider (OpenAI-compatible endpoint)."""
+"""Optional NVIDIA NIM provider (OpenAI-compatible endpoint).
+
+Supports reasoning/thinking models (such as Nemotron 3.5 and Qwen4) by disabling
+verbose hidden chain-of-thought when optimizing text so responses return fast,
+clean text directly in `message.content`.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +21,7 @@ from app.services.providers.base import (
 
 class NvidiaNIMProvider(LLMProvider):
     provider_id = "nvidia_nim"
-    display_name = "NVIDIA NIM (Optional)"
+    display_name = "NVIDIA NIM (Nemotron / Qwen)"
     kind = "external_api"
     requires_api_key = True
 
@@ -35,9 +40,9 @@ class NvidiaNIMProvider(LLMProvider):
             loaded=configured,
             requires_api_key=True,
             notes=(
-                "Configured via NVIDIA_NIM_API_KEY."
+                f"Configured via NVIDIA_NIM_API_KEY ({self.settings.nvidia_nim_model})."
                 if configured
-                else "Not configured. Set NVIDIA_NIM_API_KEY in .env to enable (not required for MVP)."
+                else "Not configured. Set NVIDIA_NIM_API_KEY in .env / Render env vars to enable."
             ),
         )
 
@@ -48,14 +53,22 @@ class NvidiaNIMProvider(LLMProvider):
 
         system_prompt, user_prompt = build_optimization_prompts(text, options)
         base = self.settings.nvidia_nim_base_url.rstrip("/")
-        payload = {
-            "model": self.settings.nvidia_nim_model,
+        model = self.settings.nvidia_nim_model
+
+        payload: dict = {
+            "model": model,
             "temperature": self.settings.llm_temperature,
+            "max_tokens": max(self.settings.llm_max_new_tokens, 512),
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
         }
+        # Disable hidden reasoning tokens on Nemotron/Qwen reasoning models for fast, clean output
+        lower_model = model.lower()
+        if any(tag in lower_model for tag in ("nemotron-3.5", "nemotron-3", "qwen4", "qwen3")):
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+
         async with httpx.AsyncClient(timeout=60.0) as client:
             resp = await client.post(
                 f"{base}/chat/completions",
@@ -68,10 +81,18 @@ class NvidiaNIMProvider(LLMProvider):
                 status_code=502,
             )
         data = resp.json()
-        content = data["choices"][0]["message"]["content"].strip()
+        choices = data.get("choices") or []
+        raw_content = choices[0].get("message", {}).get("content") if choices else None
+        content = (raw_content or "").strip()
+        if not content:
+            raise ProviderUnavailableError(
+                f"NVIDIA NIM model '{model}' returned an empty response.",
+                status_code=502,
+            )
+
         return OptimizationResult(
             optimized_text=content,
             provider_id=self.provider_id,
-            model_name=self.settings.nvidia_nim_model,
-            changes_applied=[f"Optimized via NVIDIA NIM ({self.settings.nvidia_nim_model})."],
+            model_name=model,
+            changes_applied=[f"Optimized via NVIDIA NIM ({model})."],
         )

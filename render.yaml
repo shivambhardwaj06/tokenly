@@ -36,8 +36,11 @@ services:
       - key: ALLOW_HEURISTIC_FALLBACK
         value: "true"
       - key: DEFAULT_LLM_PROVIDER
-        # Free tier (512 MB RAM) cannot hold local 7B weights; use heuristic cleaner or configure an API provider below
-        value: heuristic
+        # Uses NVIDIA NIM (Nemotron 3.5 Super VL 120B) when NVIDIA_NIM_API_KEY is set;
+        # automatically falls back to lossless heuristic cleaner if key is absent or rate-limited.
+        value: nvidia_nim
+      - key: NVIDIA_NIM_MODEL
+        value: nvidia/nemotron-3.5-super-vl-120b-a12b
       - key: TIKTOKEN_ENCODING
         value: cl100k_base
       - key: MAX_UPLOAD_MB

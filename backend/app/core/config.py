@@ -86,7 +86,7 @@ class Settings(BaseSettings):
 
     nvidia_nim_api_key: str = ""
     nvidia_nim_base_url: str = "https://integrate.api.nvidia.com/v1"
-    nvidia_nim_model: str = "meta/llama-3.1-8b-instruct"
+    nvidia_nim_model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     hf_api_token: str = ""
     hf_inference_model: str = "Qwen/Qwen2.5-7B-Instruct"
