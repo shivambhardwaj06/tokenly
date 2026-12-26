@@ -79,7 +79,8 @@ export default function App() {
   const [originalText, setOriginalText] = useState('');
   const [editedText, setEditedText] = useState('');
   const [optimizedText, setOptimizedText] = useState('');
-  const [selectedProvider, setSelectedProvider] = useState('local_qwen');
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const userPickedProviderRef = useRef(false);
   const [allowFallback, setAllowFallback] = useState(true);
   const [saveToHistory, setSaveToHistory] = useState(true);
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
@@ -141,8 +142,10 @@ export default function App() {
     setGeneratedPrompt('');
     setPromptMetrics(null);
     setHistoryItems([]);
+    userPickedProviderRef.current = false;
+    setSelectedProvider(health?.default_provider || '');
     setActiveView('dashboard');
-  }, []);
+  }, [health?.default_provider]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -164,8 +167,8 @@ export default function App() {
       setDashboard(d);
       setFiles(f || []);
       setHistoryItems(hist.items || []);
-      if (h.default_provider) {
-        setSelectedProvider((prev) => prev || h.default_provider);
+      if (h.default_provider && !userPickedProviderRef.current) {
+        setSelectedProvider(h.default_provider);
       }
     } catch (err) {
       showToast(err.message, 'error');
@@ -188,6 +191,9 @@ export default function App() {
         clearTimeout(wakingTimer);
         setHealth(healthRes);
         setProviders(healthRes.providers || []);
+        if (healthRes.default_provider && !userPickedProviderRef.current) {
+          setSelectedProvider(healthRes.default_provider);
+        }
         setBackendStatus('online');
         if (sessionRes?.authenticated && sessionRes.user) {
           setCurrentUser(sessionRes.user);
@@ -450,7 +456,7 @@ export default function App() {
       const res = await api.optimizeText({
         original_text: originalText || editedText,
         edited_text: editedText,
-        provider: selectedProvider,
+        provider: selectedProvider || health?.default_provider || undefined,
         options,
         allow_fallback: allowFallback,
         save_to_history: saveToHistory,
@@ -875,8 +881,11 @@ export default function App() {
                   {activeView === 'settings' && (
                     <OptimizationSettingsView
                       providers={providers}
-                      selectedProvider={selectedProvider}
-                      onSelectProvider={setSelectedProvider}
+                      selectedProvider={selectedProvider || health?.default_provider || 'heuristic'}
+                      onSelectProvider={(id) => {
+                        userPickedProviderRef.current = true;
+                        setSelectedProvider(id);
+                      }}
                       options={options}
                       onChangeOptions={setOptions}
                       allowFallback={allowFallback}
