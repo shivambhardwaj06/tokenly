@@ -60,6 +60,7 @@ export const api = {
   getHealth: () => request('/api/health', { skipAuthRedirect: true }),
 
   // Auth & account
+  getSession: () => request('/api/auth/session', { skipAuthRedirect: true }),
   getMe: () => request('/api/auth/me', { skipAuthRedirect: true }),
   register: (payload) =>
     request('/api/auth/register', {

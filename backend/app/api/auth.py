@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.core.config import get_settings
 from app.core.security import (
+    _decode_token,
+    _extract_token,
     check_rate_limit,
     clear_auth_cookie,
     create_access_token,
@@ -80,6 +82,29 @@ async def login(req: LoginRequest, request: Request, response: Response) -> Auth
 async def logout(response: Response) -> dict:
     clear_auth_cookie(response)
     return {"message": "Signed out successfully."}
+
+
+@router.get("/auth/session")
+async def get_session(request: Request) -> dict:
+    """Non-error session probe for initial page load (avoids noisy 401s in DevTools).
+
+    Returns 200 `{authenticated: false, user: null}` when signed out, never leaking data.
+    Protected API endpoints and `/api/auth/me` continue to strictly return 401.
+    """
+    token = _extract_token(request)
+    if not token:
+        return {"authenticated": False, "user": None}
+    try:
+        payload = _decode_token(token)
+        user_id = payload.get("sub")
+        if not user_id:
+            return {"authenticated": False, "user": None}
+        user = get_user_repo().get_by_id(user_id)
+        if not user or not user["is_active"]:
+            return {"authenticated": False, "user": None}
+        return {"authenticated": True, "user": UserProfile(**user).model_dump()}
+    except HTTPException:
+        return {"authenticated": False, "user": None}
 
 
 @router.get("/auth/me", response_model=UserProfile)

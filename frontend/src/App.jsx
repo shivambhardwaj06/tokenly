@@ -176,10 +176,12 @@ export default function App() {
         if (active) setHealth(null);
       }
       try {
-        const me = await api.getMe();
-        if (active) {
-          setCurrentUser(me);
+        const session = await api.getSession();
+        if (active && session?.authenticated && session.user) {
+          setCurrentUser(session.user);
           await loadUserWorkspace();
+        } else if (active) {
+          setCurrentUser(null);
         }
       } catch {
         if (active) setCurrentUser(null);
