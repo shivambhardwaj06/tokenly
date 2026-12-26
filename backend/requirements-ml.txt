@@ -1,0 +1,17 @@
+# Optional ML & OCR Dependencies
+# Install on a machine with sufficient RAM/VRAM (Qwen2.5-7B-Instruct requires
+# ~14GB VRAM in fp16, or ~5-6GB VRAM with 4-bit quantization via bitsandbytes).
+# Note: PaddlePaddle / PaddleOCR typically supports Python 3.9 - 3.12 best.
+
+torch>=2.3.0
+transformers>=4.45.0
+accelerate>=0.34.0
+safetensors>=0.4.5
+sentencepiece>=0.2.0
+# Optional 4-bit quantization (Linux/CUDA or supported Windows builds):
+# bitsandbytes>=0.44.0
+
+# OCR Engine
+paddlepaddle>=2.6.2
+paddleocr>=2.8.1
+numpy>=1.26.0,<2.0.0
