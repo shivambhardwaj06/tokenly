@@ -24,6 +24,7 @@ async def get_health() -> SystemHealthResponse:
     return SystemHealthResponse(
         status="ok",
         app_name=settings.app_name,
+        max_upload_mb=settings.max_upload_mb,
         ocr_engine=get_ocr_service().get_status(),
         token_estimator=get_token_service().get_status(),
         default_provider=settings.default_llm_provider,

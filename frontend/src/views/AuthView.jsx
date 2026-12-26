@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Loader2, Lock, ShieldCheck, X } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Lock, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import StatusBanner from '../components/StatusBanner.jsx';
 
 export default function AuthView({
   onLogin,
   onRegister,
-  backendOnline,
+  backendStatus = 'online',
+  onRetryConnection,
   onClose,
   pendingFileCount = 0,
 }) {
@@ -13,6 +14,7 @@ export default function AuthView({
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -22,9 +24,9 @@ export default function AuthView({
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await onLogin({ email, password });
+        await onLogin({ email: email.trim(), password });
       } else {
-        await onRegister({ full_name: fullName, email, password });
+        await onRegister({ full_name: fullName.trim(), email: email.trim(), password });
       }
     } catch (err) {
       setError(err.message || 'Authentication failed.');
@@ -88,9 +90,30 @@ export default function AuthView({
           </button>
         </div>
 
-        {!backendOnline && (
-          <StatusBanner tone="error" title="Backend offline" className="mb-4">
-            Cannot reach FastAPI at <code className="font-mono">http://127.0.0.1:8000</code>.
+        {backendStatus === 'waking' && (
+          <StatusBanner tone="info" title="Starting server…" className="mb-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Cloud server is waking up from idle sleep. This usually takes a few seconds.
+            </span>
+          </StatusBanner>
+        )}
+
+        {backendStatus === 'offline' && (
+          <StatusBanner tone="warning" title="Server temporarily unreachable" className="mb-4">
+            <div className="flex items-center justify-between gap-3">
+              <span>Could not connect to the Tokenly API. Check your network and retry.</span>
+              {onRetryConnection && (
+                <button
+                  type="button"
+                  onClick={onRetryConnection}
+                  className="shrink-0 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-50"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Retry
+                </button>
+              )}
+            </div>
           </StatusBanner>
         )}
 
@@ -132,16 +155,26 @@ export default function AuthView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Password</label>
-            <input
-              type="password"
-              required
-              minLength={mode === 'register' ? 8 : 1}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter password'}
-              className="input-field"
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={mode === 'register' ? 8 : 1}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'register' ? 'Minimum 8 characters' : 'Enter password'}
+                className="input-field pr-10"
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:text-slate-700"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <button

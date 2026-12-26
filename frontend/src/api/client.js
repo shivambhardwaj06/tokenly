@@ -1,5 +1,5 @@
 /**
- * REST API client for the ContextFlow FastAPI backend.
+ * REST API client for the Tokenly FastAPI backend.
  * Uses `credentials: 'include'` so HttpOnly auth cookies are sent automatically.
  */
 
@@ -10,14 +10,23 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn;
 }
 
+export function getApiTargetLabel() {
+  if (BASE_URL) return BASE_URL;
+  return import.meta.env.DEV ? 'local development proxy' : 'configured API server';
+}
+
 async function request(path, options = {}) {
   const url = `${BASE_URL}${path}`;
   const isFormData = options.body instanceof FormData;
+  const timeoutMs = options.timeoutMs ?? 45000;
 
   const headers = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {}),
   };
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   let res;
   try {
@@ -25,19 +34,37 @@ async function request(path, options = {}) {
       ...options,
       credentials: 'include',
       headers,
+      signal: options.signal || controller.signal,
     });
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(
+        'The server is taking longer than expected to respond. Please try again in a few seconds.'
+      );
+    }
     throw new Error(
-      'Unable to reach the ContextFlow backend. Ensure FastAPI is running on http://127.0.0.1:8000.'
+      'Unable to reach the Tokenly server right now. Please check your connection or retry in a moment.'
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   let data = null;
-  const contentType = res.headers.get('content-type') || '';
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
   if (contentType.includes('application/json')) {
-    data = await res.json();
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
   } else {
     const text = await res.text();
+    // Catch SPA fallback HTML if VITE_API_BASE_URL was misconfigured in production
+    if (contentType.includes('text/html') && path.startsWith('/api/')) {
+      throw new Error(
+        'API endpoint returned HTML instead of JSON. Please verify VITE_API_BASE_URL is configured correctly.'
+      );
+    }
     data = text ? { message: text } : null;
   }
 
@@ -56,12 +83,14 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  // Public health
-  getHealth: () => request('/api/health', { skipAuthRedirect: true }),
+  // Public health & non-error session probe
+  getHealth: (timeoutMs = 35000) =>
+    request('/api/health', { skipAuthRedirect: true, timeoutMs }),
+  getSession: (timeoutMs = 35000) =>
+    request('/api/auth/session', { skipAuthRedirect: true, timeoutMs }),
+  getMe: () => request('/api/auth/me', { skipAuthRedirect: true }),
 
   // Auth & account
-  getSession: () => request('/api/auth/session', { skipAuthRedirect: true }),
-  getMe: () => request('/api/auth/me', { skipAuthRedirect: true }),
   register: (payload) =>
     request('/api/auth/register', {
       method: 'POST',
@@ -87,13 +116,14 @@ export const api = {
     for (const f of fileList) {
       formData.append('files', f);
     }
-    return request('/api/files/upload', { method: 'POST', body: formData });
+    return request('/api/files/upload', { method: 'POST', body: formData, timeoutMs: 90000 });
   },
   listFiles: () => request('/api/files'),
   deleteFile: (fileId) => request(`/api/files/${fileId}`, { method: 'DELETE' }),
   runOCR: (fileIds, options = {}) =>
     request('/api/files/ocr', {
       method: 'POST',
+      timeoutMs: 120000,
       body: JSON.stringify({
         file_ids: fileIds,
         prefer_pdf_text_layer: options.preferPdfTextLayer ?? true,
@@ -104,6 +134,7 @@ export const api = {
   optimizeText: (payload) =>
     request('/api/optimize', {
       method: 'POST',
+      timeoutMs: 90000,
       body: JSON.stringify(payload),
     }),
 

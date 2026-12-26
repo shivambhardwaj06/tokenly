@@ -54,6 +54,7 @@ class ProviderStatus(BaseModel):
 class SystemHealthResponse(BaseModel):
     status: str
     app_name: str
+    max_upload_mb: int = 20
     ocr_engine: Dict[str, Any]
     token_estimator: Dict[str, Any]
     default_provider: str

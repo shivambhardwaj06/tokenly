@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     )
 
     # Server
-    app_name: str = "ContextFlow"
+    app_name: str = "Tokenly"
     app_env: str = "development"
     backend_host: str = "127.0.0.1"
     backend_port: int = 8000

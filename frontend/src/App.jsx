@@ -55,11 +55,13 @@ export default function App() {
   // Auth state
   const [currentUser, setCurrentUser] = useState(null);
 
-  // System state
+  // System state: 'checking' | 'online' | 'waking' | 'offline'
+  const [backendStatus, setBackendStatus] = useState('checking');
   const [health, setHealth] = useState(null);
   const [dashboard, setDashboard] = useState(null);
   const [providers, setProviders] = useState([]);
   const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
 
   // Files & OCR state
   const [files, setFiles] = useState([]);
@@ -107,9 +109,11 @@ export default function App() {
   }, []);
 
   const showToast = useCallback((message, type = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToast({ message, type });
-    setTimeout(() => {
-      setToast((prev) => (prev && prev.message === message ? null : prev));
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
     }, 3800);
   }, []);
 
@@ -162,36 +166,51 @@ export default function App() {
     }
   }, [showToast]);
 
-  // Background health + silent session check (hero renders immediately with zero spinner!)
-  useEffect(() => {
-    let active = true;
-    async function bootstrap() {
+  // Health + session check with automatic cold-start retry (no false "Backend offline" flash!)
+  const probeBackend = useCallback(
+    async ({ retryOnce = true } = {}) => {
+      setBackendStatus((prev) => (prev === 'online' ? 'online' : 'checking'));
+      const wakingTimer = setTimeout(() => {
+        setBackendStatus((prev) => (prev === 'checking' ? 'waking' : prev));
+      }, 1800);
+
       try {
-        const h = await api.getHealth();
-        if (active) {
-          setHealth(h);
-          setProviders(h.providers || []);
-        }
-      } catch {
-        if (active) setHealth(null);
-      }
-      try {
-        const session = await api.getSession();
-        if (active && session?.authenticated && session.user) {
-          setCurrentUser(session.user);
+        const [healthRes, sessionRes] = await Promise.all([
+          api.getHealth(40000),
+          api.getSession(40000),
+        ]);
+        clearTimeout(wakingTimer);
+        setHealth(healthRes);
+        setProviders(healthRes.providers || []);
+        setBackendStatus('online');
+        if (sessionRes?.authenticated && sessionRes.user) {
+          setCurrentUser(sessionRes.user);
           await loadUserWorkspace();
-        } else if (active) {
+        } else {
           setCurrentUser(null);
         }
+        return true;
       } catch {
-        if (active) setCurrentUser(null);
+        clearTimeout(wakingTimer);
+        if (retryOnce) {
+          setBackendStatus('waking');
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+          return probeBackend({ retryOnce: false });
+        }
+        setHealth(null);
+        setBackendStatus('offline');
+        return false;
       }
-    }
-    bootstrap();
+    },
+    [loadUserWorkspace]
+  );
+
+  useEffect(() => {
+    probeBackend({ retryOnce: true });
     return () => {
-      active = false;
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
-  }, [loadUserWorkspace]);
+  }, [probeBackend]);
 
   // Close workspace overlay with Escape key
   useEffect(() => {
@@ -658,7 +677,8 @@ export default function App() {
         <AuthView
           onLogin={handleLogin}
           onRegister={handleRegister}
-          backendOnline={Boolean(health)}
+          backendStatus={backendStatus}
+          onRetryConnection={() => probeBackend({ retryOnce: false })}
           onClose={() => {
             setWorkspaceOpen(false);
             setPendingFiles([]);

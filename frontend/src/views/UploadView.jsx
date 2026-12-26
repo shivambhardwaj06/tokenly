@@ -110,7 +110,7 @@ export default function UploadView({
           {uploading ? 'Validating and uploading files…' : 'Drag and drop files here, or click to browse'}
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          Supports multiple PNG, JPG, JPEG, and PDF files (max 20 MB each).
+          Supports multiple PNG, JPG, JPEG, and PDF files (max {health?.max_upload_mb ?? 15} MB each).
         </p>
       </div>
 
