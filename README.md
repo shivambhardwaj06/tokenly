@@ -7,6 +7,7 @@
 Extract clean, structured, AI-ready context from screenshots, scanned images, and PDFs — with an interactive 60fps physics canvas, privacy-first authentication, and approximate token savings before you paste into ChatGPT, Google Gemini, or Qwen.
 
 <p>
+  <a href="https://tokenly-ai.vercel.app"><img src="https://img.shields.io/badge/Live_Demo-tokenly--ai.vercel.app-0044D4?style=for-the-badge&logo=vercel&logoColor=white" alt="Live Demo" /></a>
   <a href="https://github.com/shivambhardwaj06/tokenly"><img src="https://img.shields.io/badge/GitHub-tokenly-121212?style=for-the-badge&logo=github" alt="GitHub Repository" /></a>
   <img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React_18-0044D4?style=for-the-badge&logo=react&logoColor=white" alt="React 18" />
