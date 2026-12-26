@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 const LINES = ['Turn images into', 'pure tokens.'];
+const DIGITS = '0123456789';
 
 const ReactiveHeadline = React.forwardRef(function ReactiveHeadline(_props, ref) {
   const charRefs = useRef(new Map());
@@ -27,9 +28,10 @@ const ReactiveHeadline = React.forwardRef(function ReactiveHeadline(_props, ref)
 
     const jitterX = (Math.random() - 0.5) * 4;
     const jitterRot = (Math.random() - 0.5) * 14;
+    const randomDigit = DIGITS[Math.floor(Math.random() * DIGITS.length)];
     setActiveMap((prev) => ({
       ...prev,
-      [key]: { x: jitterX, rot: jitterRot, glyph: true },
+      [key]: { x: jitterX, rot: jitterRot, glyph: randomDigit },
     }));
 
     const t1 = setTimeout(() => {
@@ -106,7 +108,7 @@ const ReactiveHeadline = React.forwardRef(function ReactiveHeadline(_props, ref)
                     : undefined
                 }
               >
-                {state?.glyph ? '+' : char}
+                {state?.glyph ?? char}
               </span>
             );
           })}
